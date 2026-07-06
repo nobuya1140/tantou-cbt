@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>短答式試験演習ツール</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: "Yu Gothic UI", "Meiryo", sans-serif; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ===== ヘッダー ===== */
+  #header {
+    background: #5b7585; color: #fff; padding: 6px 14px;
+    display: flex; align-items: center; gap: 16px; flex: 0 0 auto;
+  }
+  #header h1 { font-size: 16px; font-weight: bold; }
+  #header .spacer { flex: 1; }
+  #timerArea { display: flex; align-items: center; gap: 8px; background: #fff; color: #333;
+    padding: 4px 10px; border-radius: 4px; }
+  #timerArea label { font-size: 12px; }
+  #minInput { width: 60px; font-size: 14px; padding: 2px 4px; text-align: right; }
+  #timerDisplay { font-size: 26px; font-weight: bold; font-family: Consolas, monospace;
+    color: #c00; min-width: 118px; text-align: center; }
+  #timerDisplay.running { color: #c00; }
+  #timerDisplay.timeup { background: #c00; color: #fff; border-radius: 3px; }
+  .tbtn { font-size: 13px; padding: 4px 10px; cursor: pointer; border: 1px solid #888;
+    border-radius: 3px; background: #f0f0f0; }
+  .tbtn:hover { background: #ddd; }
+  #qCountArea { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  #qCountInput { width: 55px; font-size: 14px; padding: 2px 4px; text-align: right; }
+
+  /* ===== 本体 ===== */
+  #main { flex: 1 1 auto; display: flex; overflow: hidden; }
+
+  /* --- 左ツールバー --- */
+  #toolbar {
+    flex: 0 0 56px; background: #d5d5d5; border-right: 1px solid #aaa;
+    display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0;
+    overflow-y: auto;
+  }
+  .tool {
+    width: 42px; height: 42px; border: 1px solid #888; border-radius: 5px;
+    background: #fff; cursor: pointer; font-size: 20px; line-height: 1;
+    display: flex; align-items: center; justify-content: center; user-select: none;
+  }
+  .tool:hover { background: #eef; }
+  .tool.active { background: #2b5f8a; color: #fff; border-color: #1a3f5e; }
+  .tool.stamp { color: #e00000; font-weight: bold; }
+  .tool.stamp.active { background: #2b5f8a; color: #ffb0b0; }
+  #colorPicker { display: none; flex-direction: column; gap: 4px; padding: 4px;
+    background: #eee; border: 1px solid #999; border-radius: 5px; }
+  #colorPicker.show { display: flex; }
+  .cswatch { width: 30px; height: 22px; border: 2px solid #fff; border-radius: 3px; cursor: pointer; }
+  .cswatch.sel { border-color: #000; }
+  .toolsep { width: 40px; border-top: 1px solid #999; margin: 4px 0; }
+
+  /* --- 中央 PDF --- */
+  #pdfArea { flex: 1 1 auto; background: #9e9e9e; overflow: auto; position: relative; text-align: center; }
+  #uploadBox {
+    margin: 60px auto; background: #fff; border: 2px dashed #777; border-radius: 8px;
+    padding: 50px 60px; display: inline-block; color: #444;
+  }
+  #uploadBox p { margin-bottom: 14px; font-size: 15px; }
+  .pageWrap { position: relative; display: inline-block; margin: 12px auto; box-shadow: 0 2px 8px rgba(0,0,0,.4); background:#fff; }
+  .pageWrap canvas { display: block; }
+  .overlay { position: absolute; left: 0; top: 0; }
+  .overlay.drawing { cursor: crosshair; }
+  .overlay.stamping { cursor: pointer; }
+
+  /* --- 右 解答欄 --- */
+  #answerPanel {
+    flex: 0 0 200px; background: #fff; border-left: 1px solid #aaa;
+    overflow-y: auto;
+  }
+  #answerPanel table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #answerPanel th {
+    position: sticky; top: 0; background: #f2f2f2; border: 1px solid #ccc;
+    padding: 4px 2px; font-weight: normal; font-size: 12px; z-index: 1;
+  }
+  #answerPanel td { border: 1px solid #ccc; text-align: center; padding: 3px 2px; cursor: pointer; }
+  #answerPanel tr.current td { background: #ffef00; }
+  #answerPanel td.ansCell { font-weight: bold; }
+  #answerPanel td.chkCell { color: #d90; font-weight: bold; }
+
+  /* ===== フッター ===== */
+  #footer {
+    flex: 0 0 auto; background: #eee; border-top: 1px solid #aaa;
+    display: flex; align-items: center; gap: 14px; padding: 10px 18px;
+  }
+  #qLabel { font-size: 20px; font-weight: bold; min-width: 110px; }
+  .ansBtn {
+    width: 62px; height: 52px; font-size: 24px; font-family: serif;
+    background: #fff; border: 1px solid #888; border-radius: 4px; cursor: pointer;
+  }
+  .ansBtn:hover { background: #eef4ff; }
+  .ansBtn.sel { background: #cfe4ff; border: 2px solid #2b6fc4; }
+  #reviewLabel {
+    display: flex; align-items: center; gap: 6px; font-size: 15px; color: #c60;
+    border: 1px solid #e90; border-radius: 4px; padding: 10px 14px; background: #fff; cursor: pointer;
+  }
+  #reviewLabel input { width: 18px; height: 18px; }
+  #footer .spacer { flex: 1; }
+  .navBtn {
+    font-size: 15px; padding: 12px 26px; background: #5b7585; color: #fff;
+    border: none; border-radius: 4px; cursor: pointer;
+  }
+  .navBtn:hover { background: #47606f; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <h1>短答式試験演習ツール</h1>
+  <div id="qCountArea">
+    問題数
+    <input type="number" id="qCountInput" min="1" max="99" value="37">
+    <button class="tbtn" id="qCountApply">設定</button>
+  </div>
+  <button class="tbtn" id="pdfBtn">PDFを開く</button>
+  <input type="file" id="pdfInput" accept="application/pdf" style="display:none">
+  <div class="spacer"></div>
+  <div id="timerArea">
+    <label>時間(分)</label>
+    <input type="number" id="minInput" min="1" max="999" value="150">
+    <button class="tbtn" id="startBtn">開始</button>
+    <button class="tbtn" id="pauseBtn">一時停止</button>
+    <button class="tbtn" id="resetBtn">リセット</button>
+    <span>残り時間:</span>
+    <span id="timerDisplay">02:30:00</span>
+  </div>
+</div>
+
+<div id="main">
+  <!-- 左ツールバー -->
+  <div id="toolbar">
+    <div class="tool active" id="toolSelect" data-tool="select" title="選択(注釈なし)">&#10148;</div>
+    <div class="toolsep"></div>
+    <div class="tool" id="toolHighlight" data-tool="highlight" title="ハイライト(直線)">&#9999;&#65039;</div>
+    <div id="colorPicker">
+      <div class="cswatch sel" data-color="#ff9800" style="background:#ff9800" title="橙"></div>
+      <div class="cswatch" data-color="#4caf50" style="background:#4caf50" title="緑"></div>
+      <div class="cswatch" data-color="#f44336" style="background:#f44336" title="赤"></div>
+      <div class="cswatch" data-color="#2196f3" style="background:#2196f3" title="青"></div>
+      <div class="cswatch" data-color="#ffeb3b" style="background:#ffeb3b" title="黄"></div>
+    </div>
+    <div class="toolsep"></div>
+    <div class="tool stamp" data-tool="maru" title="◯スタンプ">◯</div>
+    <div class="tool stamp" data-tool="batsu" title="✕スタンプ">✕</div>
+    <div class="tool stamp" data-tool="sankaku" title="△スタンプ">△</div>
+    <div class="toolsep"></div>
+    <div class="tool" id="toolUndo" title="元に戻す">&#8630;</div>
+  </div>
+
+  <!-- 中央 PDF -->
+  <div id="pdfArea">
+    <div id="uploadBox">
+      <p>問題PDFをアップロードしてください</p>
+      <button class="tbtn" style="font-size:15px;padding:8px 20px" onclick="document.getElementById('pdfInput').click()">ファイルを選択</button>
+      <p style="margin-top:14px;font-size:12px;color:#888">またはここにPDFをドラッグ&amp;ドロップ</p>
+    </div>
+    <div id="pages"></div>
+  </div>
+
+  <!-- 右 解答欄 -->
+  <div id="answerPanel">
+    <table>
+      <thead>
+        <tr><th>問</th><th>解答</th><th>見直し</th></tr>
+      </thead>
+      <tbody id="ansBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="footer">
+  <div id="qLabel">第1問</div>
+  <button class="ansBtn" data-n="1">1</button>
+  <button class="ansBtn" data-n="2">2</button>
+  <button class="ansBtn" data-n="3">3</button>
+  <button class="ansBtn" data-n="4">4</button>
+  <button class="ansBtn" data-n="5">5</button>
+  <label id="reviewLabel"><input type="checkbox" id="reviewChk">後で見直す</label>
+  <div class="spacer"></div>
+  <button class="navBtn" id="prevBtn">∧ 前</button>
+  <button class="navBtn" id="nextBtn">次 ∨</button>
+</div>
+
+<script>
+"use strict";
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+/* ============ 問題・解答状態 ============ */
+let qCount = 37;
+let questions = [];   // {answer: null|1-5, review: bool}
+let currentQ = 0;
+
+function initQuestions(n) {
+  const old = questions;
+  questions = [];
+  for (let i = 0; i < n; i++) {
+    questions.push(old[i] ? old[i] : { answer: null, review: false });
+  }
+  qCount = n;
+  if (currentQ >= n) currentQ = n - 1;
+  buildTable();
+  updateFooter();
+}
+
+function buildTable() {
+  const tb = document.getElementById("ansBody");
+  tb.innerHTML = "";
+  questions.forEach((q, i) => {
+    const tr = document.createElement("tr");
+    tr.dataset.idx = i;
+    tr.innerHTML =
+      `<td>${i + 1}</td>` +
+      `<td class="ansCell">${q.answer ?? ""}</td>` +
+      `<td class="chkCell">${q.review ? "✔" : ""}</td>`;
+    tr.addEventListener("click", () => selectQ(i));
+    if (i === currentQ) tr.classList.add("current");
+    tb.appendChild(tr);
+  });
+}
+
+function refreshRow(i) {
+  const tr = document.querySelector(`#ansBody tr[data-idx="${i}"]`);
+  if (!tr) return;
+  tr.children[1].textContent = questions[i].answer ?? "";
+  tr.children[2].textContent = questions[i].review ? "✔" : "";
+}
+
+function selectQ(i) {
+  if (i < 0 || i >= qCount) return;
+  document.querySelector(`#ansBody tr[data-idx="${currentQ}"]`)?.classList.remove("current");
+  currentQ = i;
+  const tr = document.querySelector(`#ansBody tr[data-idx="${i}"]`);
+  tr.classList.add("current");
+  tr.scrollIntoView({ block: "nearest" });
+  updateFooter();
+}
+
+function updateFooter() {
+  document.getElementById("qLabel").textContent = `第${currentQ + 1}問`;
+  const q = questions[currentQ];
+  document.querySelectorAll(".ansBtn").forEach(b =>
+    b.classList.toggle("sel", Number(b.dataset.n) === q.answer));
+  document.getElementById("reviewChk").checked = q.review;
+}
+
+document.querySelectorAll(".ansBtn").forEach(b => {
+  b.addEventListener("click", () => {
+    const n = Number(b.dataset.n);
+    const q = questions[currentQ];
+    q.answer = (q.answer === n) ? null : n;  // 同じ番号を再クリックで解除
+    refreshRow(currentQ);
+    updateFooter();
+  });
+});
+
+document.getElementById("reviewChk").addEventListener("change", e => {
+  questions[currentQ].review = e.target.checked;
+  refreshRow(currentQ);
+});
+
+document.getElementById("prevBtn").addEventListener("click", () => selectQ(currentQ - 1));
+document.getElementById("nextBtn").addEventListener("click", () => selectQ(currentQ + 1));
+
+document.getElementById("qCountApply").addEventListener("click", () => {
+  const v = Math.max(1, Math.min(99, Number(document.getElementById("qCountInput").value) || 37));
+  document.getElementById("qCountInput").value = v;
+  initQuestions(v);
+});
+
+initQuestions(37);
+
+/* ============ タイマー ============ */
+let remainSec = 150 * 60;
+let timerId = null;
+
+function fmt(s) {
+  const h = String(Math.floor(s / 3600)).padStart(2, "0");
+  const m = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${h}:${m}:${ss}`;
+}
+function showTimer() {
+  const d = document.getElementById("timerDisplay");
+  d.textContent = fmt(remainSec);
+  d.classList.toggle("timeup", remainSec === 0);
+}
+function tick() {
+  if (remainSec > 0) {
+    remainSec--;
+    showTimer();
+    if (remainSec === 0) {
+      clearInterval(timerId); timerId = null;
+      alert("試験時間終了です。");
+    }
+  }
+}
+document.getElementById("startBtn").addEventListener("click", () => {
+  if (timerId) return;
+  if (remainSec === 0 || document.getElementById("timerDisplay").classList.contains("timeup")) {
+    resetTimer();
+  }
+  timerId = setInterval(tick, 1000);
+});
+document.getElementById("pauseBtn").addEventListener("click", () => {
+  clearInterval(timerId); timerId = null;
+});
+function resetTimer() {
+  clearInterval(timerId); timerId = null;
+  const v = Math.max(1, Math.min(999, Number(document.getElementById("minInput").value) || 150));
+  document.getElementById("minInput").value = v;
+  remainSec = v * 60;
+  showTimer();
+}
+document.getElementById("resetBtn").addEventListener("click", resetTimer);
+document.getElementById("minInput").addEventListener("change", () => { if (!timerId) resetTimer(); });
+showTimer();
+
+/* ============ ツール選択 ============ */
+let tool = "select";          // select | highlight | maru | batsu | sankaku
+let hlColor = "#ff9800";
+
+document.querySelectorAll(".tool[data-tool]").forEach(el => {
+  el.addEventListener("click", () => {
+    tool = el.dataset.tool;
+    document.querySelectorAll(".tool[data-tool]").forEach(t => t.classList.remove("active"));
+    el.classList.add("active");
+    document.getElementById("colorPicker").classList.toggle("show", tool === "highlight");
+    updateCursors();
+  });
+});
+document.querySelectorAll(".cswatch").forEach(sw => {
+  sw.addEventListener("click", () => {
+    hlColor = sw.dataset.color;
+    document.querySelectorAll(".cswatch").forEach(s => s.classList.remove("sel"));
+    sw.classList.add("sel");
+  });
+});
+
+function updateCursors() {
+  document.querySelectorAll(".overlay").forEach(ov => {
+    ov.classList.toggle("drawing", tool === "highlight");
+    ov.classList.toggle("stamping", tool === "maru" || tool === "batsu" || tool === "sankaku");
+    ov.style.pointerEvents = (tool === "select") ? "none" : "auto";
+  });
+}
+
+/* ============ PDF 表示 ============ */
+const annotations = [];   // annotations[pageIdx] = [{type,...}]
+const undoStack = [];     // {page, ann}
+const overlays = [];      // overlay canvas ごとの {canvas, ctx, dpr}
+
+document.getElementById("pdfBtn").addEventListener("click", () =>
+  document.getElementById("pdfInput").click());
+document.getElementById("pdfInput").addEventListener("change", e => {
+  if (e.target.files[0]) loadPdf(e.target.files[0]);
+});
+const pdfArea = document.getElementById("pdfArea");
+pdfArea.addEventListener("dragover", e => e.preventDefault());
+pdfArea.addEventListener("drop", e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (f && f.type === "application/pdf") loadPdf(f);
+});
+
+async function loadPdf(file) {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  document.getElementById("uploadBox").style.display = "none";
+  const pagesDiv = document.getElementById("pages");
+  pagesDiv.innerHTML = "";
+  annotations.length = 0;
+  undoStack.length = 0;
+  overlays.length = 0;
+
+  const dpr = window.devicePixelRatio || 1;
+  const areaW = pdfArea.clientWidth - 60;
+
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const base = page.getViewport({ scale: 1 });
+    const scale = Math.min(2.0, areaW / base.width);
+    const vp = page.getViewport({ scale });
+
+    const wrap = document.createElement("div");
+    wrap.className = "pageWrap";
+    wrap.style.width = vp.width + "px";
+    wrap.style.height = vp.height + "px";
+
+    const cv = document.createElement("canvas");
+    cv.width = vp.width * dpr;
+    cv.height = vp.height * dpr;
+    cv.style.width = vp.width + "px";
+    cv.style.height = vp.height + "px";
+    wrap.appendChild(cv);
+
+    const ov = document.createElement("canvas");
+    ov.className = "overlay";
+    ov.width = vp.width * dpr;
+    ov.height = vp.height * dpr;
+    ov.style.width = vp.width + "px";
+    ov.style.height = vp.height + "px";
+    ov.dataset.page = p - 1;
+    wrap.appendChild(ov);
+
+    pagesDiv.appendChild(wrap);
+    annotations.push([]);
+    const octx = ov.getContext("2d");
+    octx.scale(dpr, dpr);
+    overlays.push({ canvas: ov, ctx: octx, dpr, w: vp.width, h: vp.height });
+    attachDrawHandlers(ov, p - 1);
+
+    const ctx = cv.getContext("2d");
+    ctx.scale(dpr, dpr);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  }
+  updateCursors();
+}
+
+/* ============ 注釈描画 ============ */
+function redraw(pageIdx) {
+  const o = overlays[pageIdx];
+  o.ctx.clearRect(0, 0, o.w, o.h);
+  for (const a of annotations[pageIdx]) drawAnn(o.ctx, a);
+}
+
+function drawAnn(ctx, a) {
+  if (a.type === "line") {
+    ctx.save();
+    ctx.globalAlpha = 0.4;
+    ctx.strokeStyle = a.color;
+    ctx.lineWidth = 14;
+    ctx.lineCap = "butt";
+    ctx.beginPath();
+    ctx.moveTo(a.x1, a.y1);
+    ctx.lineTo(a.x2, a.y2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (a.type === "stamp") {
+    ctx.save();
+    ctx.strokeStyle = "#e60000";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const r = 10; // 約1文字分
+    ctx.beginPath();
+    if (a.shape === "maru") {
+      ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
+    } else if (a.shape === "batsu") {
+      ctx.moveTo(a.x - r * 0.8, a.y - r * 0.8);
+      ctx.lineTo(a.x + r * 0.8, a.y + r * 0.8);
+      ctx.moveTo(a.x + r * 0.8, a.y - r * 0.8);
+      ctx.lineTo(a.x - r * 0.8, a.y + r * 0.8);
+    } else { // sankaku
+      ctx.moveTo(a.x, a.y - r);
+      ctx.lineTo(a.x + r * 0.95, a.y + r * 0.75);
+      ctx.lineTo(a.x - r * 0.95, a.y + r * 0.75);
+      ctx.closePath();
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function attachDrawHandlers(ov, pageIdx) {
+  let dragging = false, sx = 0, sy = 0;
+
+  const pos = e => {
+    const r = ov.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+
+  ov.addEventListener("pointerdown", e => {
+    if (tool === "highlight") {
+      dragging = true;
+      [sx, sy] = pos(e);
+      ov.setPointerCapture(e.pointerId);
+    } else if (tool === "maru" || tool === "batsu" || tool === "sankaku") {
+      const [x, y] = pos(e);
+      const ann = { type: "stamp", shape: tool, x, y };
+      annotations[pageIdx].push(ann);
+      undoStack.push({ page: pageIdx });
+      redraw(pageIdx);
+    }
+  });
+
+  ov.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    const [x, y] = pos(e);
+    redraw(pageIdx);
+    // プレビュー(必ず直線)
+    drawAnn(overlays[pageIdx].ctx, { type: "line", color: hlColor, x1: sx, y1: sy, x2: x, y2: snapY(sy, y, x - sx) });
+  });
+
+  ov.addEventListener("pointerup", e => {
+    if (!dragging) return;
+    dragging = false;
+    const [x, y] = pos(e);
+    if (Math.hypot(x - sx, y - sy) > 4) {
+      const ann = { type: "line", color: hlColor, x1: sx, y1: sy, x2: x, y2: snapY(sy, y, x - sx) };
+      annotations[pageIdx].push(ann);
+      undoStack.push({ page: pageIdx });
+    }
+    redraw(pageIdx);
+  });
+}
+
+// ほぼ水平にドラッグしたときは完全な水平線にスナップする
+function snapY(sy, y, dx) {
+  return (Math.abs(y - sy) < Math.abs(dx) * 0.3) ? sy : y;
+}
+
+function undo() {
+  const last = undoStack.pop();
+  if (!last) return;
+  annotations[last.page].pop();
+  redraw(last.page);
+}
+document.getElementById("toolUndo").addEventListener("click", undo);
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+    // 入力欄でのCtrl+Z(テキストの取り消し)は妨げない
+    const t = e.target;
+    if (t.tagName === "INPUT" || t.tagName === "TEXTAREA") return;
+    e.preventDefault();
+    undo();
+  }
+});
+</script>
+</body>
+</html>
