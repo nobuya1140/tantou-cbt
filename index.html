@@ -180,6 +180,9 @@
   <button class="ansBtn" data-n="3">3</button>
   <button class="ansBtn" data-n="4">4</button>
   <button class="ansBtn" data-n="5">5</button>
+  <button class="ansBtn" data-n="6">6</button>
+  <button class="ansBtn" data-n="7">7</button>
+  <button class="ansBtn" data-n="8">8</button>
   <label id="reviewLabel"><input type="checkbox" id="reviewChk">後で見直す</label>
   <div class="spacer"></div>
   <button class="navBtn" id="prevBtn">∧ 前</button>
@@ -193,7 +196,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 
 /* ============ 問題・解答状態 ============ */
 let qCount = 37;
-let questions = [];   // {answer: null|1-5, review: bool}
+let questions = [];   // {answer: null|1-8, review: bool}
 let currentQ = 0;
 
 function initQuestions(n) {
